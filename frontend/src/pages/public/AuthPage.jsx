@@ -438,7 +438,17 @@ export default function AuthPage() {
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
-              </div>
+
+                <div className="flex justify-end mt-2">
+              <button
+                type="button"
+                onClick={() => setActiveTab('forgot-password')}
+                className="text-sm text-blue-600 hover:underline font-medium"
+              >
+                Lupa Password?
+              </button>
+            </div>
+          </div>
             )}
 
             {/* 4. REGISTER 2X KATA SANDI */}

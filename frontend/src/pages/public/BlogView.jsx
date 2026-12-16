@@ -176,27 +176,6 @@ const DEFAULT_BLOG_POSTS = [
   }
 ];
 
-const POPULAR_POSTS = [
-  {
-    id: 2,
-    title: "Mengenal Metode Shadowing: Cara Praktis Melatih Kelancaran Bicara",
-    date: "15 Agustus 2026",
-    image: "https://images.unsplash.com/photo-1543269865-cbf427effbad?q=80&w=800"
-  },
-  {
-    id: 3,
-    title: "10 Frasa Slang Bahasa Inggris Populer yang Sering Digunakan Sehari-hari",
-    date: "12 Agustus 2026",
-    image: "https://images.unsplash.com/photo-1522071820081-009f0129c71c?q=80&w=800"
-  },
-  {
-    id: 4,
-    title: "Pentingnya Mengidentifikasi Gaya Belajar Unik (ST30) Sebelum Kelas",
-    date: "10 Agustus 2026",
-    image: "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?q=80&w=800"
-  }
-];
-
 const ALUMNI_TESTIMONIALS = [
   {
     name: "Rina Kusuma",
@@ -213,27 +192,8 @@ const ALUMNI_TESTIMONIALS = [
 export default function BlogView() {
   const { user } = useAuth();
   const [searchQuery, setSearchQuery] = useState("");
-  
-  // Persisted state of blog posts with local image fallback update
-  const [posts, setPosts] = useState(() => {
-    const saved = localStorage.getItem("mahir_blog_posts");
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        const updated = parsed.map(post => {
-          if (post.image === "/g.jpeg") post.image = "https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?q=80&w=800";
-          if (post.image === "/h.jpeg") post.image = "https://images.unsplash.com/photo-1543269865-cbf427effbad?q=80&w=800";
-          if (post.image === "/i.jpeg") post.image = "https://images.unsplash.com/photo-1522071820081-009f0129c71c?q=80&w=800";
-          if (post.image === "/j.jpeg") post.image = "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?q=80&w=800";
-          return post;
-        });
-        return updated;
-      } catch (e) {
-        return DEFAULT_BLOG_POSTS;
-      }
-    }
-    return DEFAULT_BLOG_POSTS;
-  });
+  const [posts, setPosts] = useState(DEFAULT_BLOG_POSTS);
+  const [postsLoadError, setPostsLoadError] = useState("");
 
   // Alumni stories states
   const [stories, setStories] = useState([]);
@@ -255,14 +215,17 @@ export default function BlogView() {
   const [likedPosts, setLikedPosts] = useState({});
 
   useEffect(() => {
-    // Load blog posts from DB
     blogService.getPosts().then((res) => {
       if (res && res.success && Array.isArray(res.posts)) {
         setPosts(res.posts);
+        setPostsLoadError("");
+      } else {
+        setPosts([]);
+        setPostsLoadError(res?.message || "Artikel gagal dimuat dari server.");
       }
     });
 
-    // Load likes from DB (or localStorage fallback)
+    // Load likes from DB
     blogService.getLikes().then((res) => {
       if (res && res.success && Array.isArray(res.likes)) {
         const counts = {};
@@ -344,12 +307,22 @@ export default function BlogView() {
   const filteredPosts = useMemo(() => {
     return posts.filter((post) => {
       return (
-        post.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        post.excerpt.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        post.category.toLowerCase().includes(searchQuery.toLowerCase())
+        String(post.title || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+        String(post.excerpt || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+        String(post.category || "").toLowerCase().includes(searchQuery.toLowerCase())
       );
     });
   }, [posts, searchQuery]);
+
+  const popularPosts = useMemo(() => {
+    return [...posts]
+      .sort((a, b) => {
+        const likesA = Number(likeCounts[a.id] ?? a.likes ?? 0);
+        const likesB = Number(likeCounts[b.id] ?? b.likes ?? 0);
+        return likesB - likesA;
+      })
+      .slice(0, 3);
+  }, [posts, likeCounts]);
 
   // Find the featured post (only from filtered list or fallback to first one)
   const featuredPost = useMemo(() => {
@@ -376,15 +349,17 @@ export default function BlogView() {
     if (res && res.success && res.likes_count !== undefined) {
       setLikeCounts((prev) => ({ ...prev, [postId]: res.likes_count }));
       setPosts((prevPosts) => {
-        const updated = prevPosts.map((p) => {
+        return prevPosts.map((p) => {
           if (p.id === postId) {
             return { ...p, likes: res.likes_count };
           }
           return p;
         });
-        localStorage.setItem("mahir_blog_posts", JSON.stringify(updated));
-        return updated;
       });
+    } else {
+      const restoredLiked = { ...newLiked, [postId]: isLiked };
+      setLikedPosts(restoredLiked);
+      localStorage.setItem("mahir_blog_liked_posts", JSON.stringify(restoredLiked));
     }
   };
 
@@ -548,7 +523,11 @@ export default function BlogView() {
           
           {/* 📝 LEFT COLUMN: Main Blog Articles (col-span-8) */}
           <div className="lg:col-span-8 space-y-10">
-            {filteredPosts.length === 0 ? (
+            {postsLoadError ? (
+              <div role="alert" className="text-center py-20 bg-white rounded-3xl border border-red-100 shadow-sm p-8">
+                <p className="text-red-600 text-lg font-bold">{postsLoadError}</p>
+              </div>
+            ) : filteredPosts.length === 0 ? (
               <div className="text-center py-20 bg-white rounded-3xl border border-slate-200 shadow-sm p-8">
                 <p className="text-slate-400 text-lg font-bold">Tidak ada artikel yang cocok dengan pencarian Anda.</p>
                 <button 
@@ -766,13 +745,10 @@ export default function BlogView() {
               </h3>
               
               <div className="space-y-4">
-                {POPULAR_POSTS.map((post) => (
+                {popularPosts.length > 0 ? popularPosts.map((post) => (
                   <div
                     key={post.id}
-                    onClick={() => {
-                      const found = posts.find(p => p.id === post.id);
-                      if (found) setSelectedPost(found);
-                    }}
+                    onClick={() => setSelectedPost(post)}
                     className="flex gap-3.5 items-center group cursor-pointer"
                   >
                     <img
@@ -790,7 +766,7 @@ export default function BlogView() {
                       </span>
                     </div>
                   </div>
-                ))}
+                )) : <p className="text-xs text-slate-400 italic">Belum ada artikel.</p>}
               </div>
             </div>
 

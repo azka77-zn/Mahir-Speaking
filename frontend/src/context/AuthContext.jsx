@@ -30,14 +30,48 @@ export const AuthProvider = ({ children }) => {
     setShowWelcomeModal(false);
   };
 
-  const [activeTab, setActiveTabState] = useState(() => {
-    return localStorage.getItem('mahir_active_tab') || 'home';
-  });
+const [activeTab, setActiveTabState] = useState(() => {
+  if (window.location.pathname === '/reset-password') {
+    return 'reset-password';
+  }
+
+  return localStorage.getItem('mahir_active_tab') || 'home';
+});
 
   const setActiveTab = (tab) => {
+    if (tab === activeTab) return;
+
+    window.history.pushState(
+      { mahirActiveTab: tab },
+      '',
+      window.location.href
+    );
+
     localStorage.setItem('mahir_active_tab', tab);
     setActiveTabState(tab);
   };
+  useEffect(() => {
+  // Menyimpan halaman awal ke riwayat browser
+  window.history.replaceState(
+    { mahirActiveTab: activeTab },
+    '',
+    window.location.href
+  );
+
+  // Menangani tombol Back dan Forward browser
+  const handlePopState = (event) => {
+    const tab = event.state?.mahirActiveTab || 'home';
+
+    localStorage.setItem('mahir_active_tab', tab);
+    setActiveTabState(tab);
+  };
+
+  window.addEventListener('popstate', handlePopState);
+
+  return () => {
+    window.removeEventListener('popstate', handlePopState);
+  };
+}, []);
 
   // Sinkronisasi data profil pengguna dengan server backend setiap kali token otentikasi diperbarui.
   useEffect(() => {

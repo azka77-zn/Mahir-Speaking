@@ -1,6 +1,6 @@
 import express from 'express';
 import { query } from '../database/db.js';
-import { verifyToken } from '../middleware/auth.js';
+import { verifyToken, checkRole } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -264,7 +264,7 @@ router.get('/blog-posts', async (req, res) => {
 });
 
 // Public: Create a new blog post
-router.post('/blog-posts', async (req, res) => {
+router.post('/blog-posts', verifyToken, checkRole(['admin']), async (req, res) => {
   try {
     const { title, excerpt, category, author, authorImage, readTime, image, featured, content } = req.body;
     
@@ -276,13 +276,13 @@ router.post('/blog-posts', async (req, res) => {
     
     if (isFeatured === 1) {
       // Unfeature other posts
-      await query(`UPDATE blog_posts SET featured = 0`);
+      await query(`UPDATE blog_posts SET featured = FALSE`);
     }
 
     const result = await query(
       `INSERT INTO blog_posts 
        (title, excerpt, category, author, author_image, date, read_time, image, featured, likes, comments_count, content) 
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN TRUE ELSE FALSE END, 0, 0, ?)`,
       [
         title.trim(),
         excerpt.trim(),
@@ -321,7 +321,7 @@ router.post('/blog-posts', async (req, res) => {
 });
 
 // Public: Delete a blog post
-router.delete('/blog-posts/:id', async (req, res) => {
+router.delete('/blog-posts/:id', verifyToken, checkRole(['admin']), async (req, res) => {
   try {
     const postId = parseInt(req.params.id);
     if (isNaN(postId)) {
