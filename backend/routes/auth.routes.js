@@ -2,6 +2,7 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import crypto from 'crypto';
 import { query, dbRegisterUser } from '../database/db.js';
 import { JWT_SECRET } from '../middleware/auth.js';
 
@@ -121,20 +122,199 @@ router.post('/login', async (req, res) => {
 });
 
 // Forgot Password / Reset Password Simulation
+// Forgot Password: Membuat token dan mengirim tautan reset password melalui email.
 router.post('/forgot-password', async (req, res) => {
   try {
-    const { email } = req.body;
-    const users = await query('SELECT * FROM users WHERE email = ?', [email]);
+    const email = String(req.body.email || '').trim().toLowerCase();
+
+    if (!email) {
+      return res.status(400).json({
+        success: false,
+        message: 'Email wajib diisi.'
+      });
+    }
+
+    const resendApiKey = process.env.RESEND_API_KEY;
+    const emailFrom = process.env.EMAIL_FROM;
+    const frontendUrl = process.env.FRONTEND_URL;
+
+    // Jangan memberikan respons seolah email terkirim jika layanan belum disiapkan.
+    if (!resendApiKey || !emailFrom || !frontendUrl) {
+      return res.status(503).json({
+        success: false,
+        message: 'Layanan reset password belum dikonfigurasi. Silakan hubungi pengelola.'
+      });
+    }
+
+    const users = await query(
+      'SELECT id, full_name, email FROM users WHERE LOWER(email) = ?',
+      [email]
+    );
+
+    // Respons tetap sama agar orang lain tidak bisa mengetahui email yang terdaftar.
     if (users.length === 0) {
-      return res.status(404).json({ success: false, message: 'Email not found in our system.' });
+      return res.json({
+        success: true,
+        message: 'Jika email terdaftar, tautan reset password akan dikirim.'
+      });
+    }
+
+    const user = users[0];
+
+    // Token acak. Database hanya menyimpan hash token, bukan token aslinya.
+    const resetToken = crypto.randomBytes(32).toString('hex');
+    const tokenHash = crypto.createHash('sha256').update(resetToken).digest('hex');
+
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+
+    // Hapus token reset sebelumnya milik pengguna.
+    await query(
+      'DELETE FROM password_reset_tokens WHERE user_id = ?',
+      [user.id]
+    );
+
+    await query(
+      `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+       VALUES (?, ?, ?)`,
+      [user.id, tokenHash, expiresAt]
+    );
+
+    const resetLink =
+      `${frontendUrl.replace(/\/$/, '')}/reset-password?token=${resetToken}`;
+
+    const emailResponse = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendApiKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        from: emailFrom,
+        to: [user.email],
+        subject: 'Reset Password Mahir Speaking',
+        html: `
+          <div style="font-family: Arial, sans-serif; line-height: 1.6;">
+            <h2>Reset Password Mahir Speaking</h2>
+            <p>Halo ${user.full_name || 'Pengguna'},</p>
+            <p>Kami menerima permintaan untuk mengatur ulang password akun kamu.</p>
+            <p>
+              <a href="${resetLink}"
+                 style="display:inline-block;padding:12px 20px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px;">
+                Atur Ulang Password
+              </a>
+            </p>
+            <p>Tautan ini hanya berlaku selama 15 menit dan hanya bisa digunakan satu kali.</p>
+            <p>Jika kamu tidak merasa meminta reset password, abaikan email ini.</p>
+          </div>
+        `
+      })
+    });
+
+    if (!emailResponse.ok) {
+      await query(
+        'DELETE FROM password_reset_tokens WHERE user_id = ?',
+        [user.id]
+      );
+
+      const emailError = await emailResponse.text();
+      console.error('Resend email error:', emailError);
+
+      return res.status(502).json({
+        success: false,
+        message: 'Email reset password gagal dikirim. Silakan coba lagi.'
+      });
     }
 
     return res.json({
       success: true,
-      message: 'Password reset link has been sent to your email and WhatsApp.'
+      message: 'Jika email terdaftar, tautan reset password akan dikirim.'
     });
+
   } catch (err) {
-    return res.status(500).json({ success: false, message: 'Server error sending reset password.' });
+    console.error('Forgot password error:', err);
+    return res.status(500).json({
+      success: false,
+      message: 'Terjadi kesalahan saat memproses reset password.'
+    });
+  }
+});
+
+// Reset Password: Memvalidasi token dan menyimpan password baru.
+router.post('/reset-password', async (req, res) => {
+  try {
+    const { token, newPassword } = req.body;
+
+    if (!token || !newPassword) {
+      return res.status(400).json({
+        success: false,
+        message: 'Token dan password baru wajib diisi.'
+      });
+    }
+
+    if (typeof newPassword !== 'string' || newPassword.length < 8) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password baru minimal 8 karakter.'
+      });
+    }
+
+    const tokenHash = crypto
+      .createHash('sha256')
+      .update(String(token))
+      .digest('hex');
+
+    const resetRecords = await query(
+      `SELECT id, user_id, expires_at
+       FROM password_reset_tokens
+       WHERE token_hash = ?`,
+      [tokenHash]
+    );
+
+    if (resetRecords.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Tautan reset password tidak valid atau sudah digunakan.'
+      });
+    }
+
+    const resetRecord = resetRecords[0];
+
+    if (new Date(resetRecord.expires_at).getTime() <= Date.now()) {
+      await query(
+        'DELETE FROM password_reset_tokens WHERE id = ?',
+        [resetRecord.id]
+      );
+
+      return res.status(400).json({
+        success: false,
+        message: 'Tautan reset password sudah kedaluwarsa. Silakan minta tautan baru.'
+      });
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+    await query(
+      'UPDATE users SET password = ? WHERE id = ?',
+      [hashedPassword, resetRecord.user_id]
+    );
+
+    // Token dihapus agar tidak dapat digunakan kembali.
+    await query(
+      'DELETE FROM password_reset_tokens WHERE id = ?',
+      [resetRecord.id]
+    );
+
+    return res.json({
+      success: true,
+      message: 'Password berhasil diperbarui. Silakan login menggunakan password baru.'
+    });
+
+  } catch (err) {
+    console.error('Reset password error:', err);
+    return res.status(500).json({
+      success: false,
+      message: 'Terjadi kesalahan saat mengatur ulang password.'
+    });
   }
 });
 

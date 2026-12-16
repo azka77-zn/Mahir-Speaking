@@ -4,6 +4,7 @@ import { User, LogOut, BookOpen, Shield, Menu, X } from 'lucide-react'; // impor
 
 // Komponen Navigasi Utama: Menyediakan menu navigasi atas untuk berpindah halaman secara interaktif.
 export default function Navbar() { //deklarasi Komponen Fungsi
+  const [showLogoutModal, setShowLogoutModal] = React.useState(false);
   const { user, logout, activeTab, setActiveTab } = useAuth(); //object destructuring
   const [isMenuOpen, setIsMenuOpen] = React.useState(false);
 
@@ -225,12 +226,12 @@ export default function Navbar() { //deklarasi Komponen Fungsi
                 </div>
 
                 <button
-                  onClick={logout}
-                  title="Log out"
-                  className="p-1.5 sm:p-2 rounded-xl text-slate-500 hover:text-red-600 hover:bg-red-50 transition-all"
-                >
-                  <LogOut className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
-                </button>
+                onClick={() => setShowLogoutModal(true)}
+                title="Log out"
+                className="p-1.5 sm:p-2 rounded-xl text-slate-500 hover:text-red-600 hover:bg-red-50 transition-all"
+              >
+                <LogOut className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+              </button>
               </div>
             )}
             {/* Hamburger Button */}
@@ -307,6 +308,51 @@ export default function Navbar() { //deklarasi Komponen Fungsi
           </nav>
         </div>
       )}
-    </header>
+      
+{/* MODAL KONFIRMASI LOGOUT */}
+{showLogoutModal && (
+  <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/40 backdrop-blur-md">
+
+    <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 animate-fadeIn">
+
+      <div className="text-center mb-5">
+        <div className="w-14 h-14 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto mb-3 text-2xl font-bold">
+          !
+        </div>
+
+        <h3 className="text-lg font-bold text-slate-900">
+          Konfirmasi Keluar
+        </h3>
+
+        <p className="text-sm text-slate-600 mt-2">
+          Apakah Anda yakin ingin keluar dari akun Mahir Speaking? Sesi Anda akan diakhiri.
+        </p>
+      </div>
+
+      <div className="flex gap-3">
+        <button
+          type="button"
+          onClick={() => setShowLogoutModal(false)}
+          className="flex-1 py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-lg transition"
+        >
+          Batal
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setShowLogoutModal(false);
+            logout();
+          }}
+          className="flex-1 py-2.5 px-4 bg-red-600 hover:bg-red-700 text-white font-medium rounded-lg transition shadow-md"
+        >
+          Ya, Keluar
+        </button>
+      </div>
+
+    </div>
+  </div>
+)}
+</header>
   );
 }

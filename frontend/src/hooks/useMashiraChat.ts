@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { ChatMessageItem } from '../types/chat';
-import { sendChatMessageToWebhook } from '../services/mashiraWebhook';
+import { aiService } from '../services/api';
 
 const STORAGE_CHAT_KEY = 'mashira_chat_history';
 const STORAGE_SESSION_KEY = 'mashira_session_id';
@@ -74,7 +74,13 @@ export function useMashiraChat() {
     setMessages((prev) => [...prev, userMsg].slice(-MAX_MESSAGES));
 
     try {
-      const reply = await sendChatMessageToWebhook(trimmed, sessionId);
+      const response: any = await aiService.sendMessage(trimmed, 'general');
+
+if (!response.success || !response.aiMessage?.content) {
+  throw new Error(response.message || 'Gagal mendapatkan jawaban dari Mashira.');
+}
+
+const reply: string = response.aiMessage.content;
 
       const assistantMsg: ChatMessageItem = {
         id: crypto.randomUUID(),

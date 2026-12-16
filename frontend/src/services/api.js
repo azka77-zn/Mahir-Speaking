@@ -206,31 +206,15 @@ export const authService = {
     return res;
   },
 
-  resetPassword: async ({ email, newPassword }) => {
-    const res = await apiFetch('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email, newPassword }) });
-    if (!res.success) {
-      const registered = getRegisteredUsers();
-      const emailLower = (email || '').toLowerCase().trim();
-      const idx = registered.findIndex(u => u.email.toLowerCase() === emailLower);
+ resetPassword: async ({ token, newPassword }) => {
+  const res = await apiFetch('/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({ token, newPassword })
+  });
 
-      if (idx === -1) {
-        return {
-          success: false,
-          error: 'Email ini tidak terdaftar di sistem! Silakan buat akun baru terlebih dahulu.'
-        };
-      }
-
-      registered[idx].password = newPassword;
-      localStorage.setItem('mahir_registered_users', JSON.stringify(registered));
-
-      return {
-        success: true,
-        message: 'Kata sandi berhasil diperbarui! Silakan masuk menggunakan kata sandi baru Anda.'
-      };
-    }
-    return res;
-  },
-
+  return res;
+},
+      
   forgotPassword: (email) => apiFetch('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
   googleLogin: async (accessToken) => {
     return apiFetch('/auth/google', {
@@ -646,84 +630,31 @@ export const adminService = {
 
 export const blogService = {
   getPosts: async () => {
-    const res = await apiFetch('/users/blog-posts');
-    if (!res.success) {
-      const saved = localStorage.getItem('mahir_blog_posts');
-      return { success: true, posts: saved ? JSON.parse(saved) : [] };
-    }
-    return res;
+    return apiFetch('/users/blog-posts');
   },
 
   createPost: async (postData) => {
-    const res = await apiFetch('/users/blog-posts', {
+    return apiFetch('/users/blog-posts', {
       method: 'POST',
       body: JSON.stringify(postData)
     });
-    if (!res.success) {
-      const saved = localStorage.getItem('mahir_blog_posts');
-      let posts = saved ? JSON.parse(saved) : [];
-      const newPost = {
-        ...postData,
-        id: Date.now(),
-        date: new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }),
-        likes: 0,
-        commentsCount: 0
-      };
-      posts.unshift(newPost);
-      localStorage.setItem('mahir_blog_posts', JSON.stringify(posts));
-      return { success: true, post: newPost };
-    }
-    return res;
   },
 
   deletePost: async (postId) => {
-    const res = await apiFetch(`/users/blog-posts/${postId}`, {
+    return apiFetch(`/users/blog-posts/${postId}`, {
       method: 'DELETE'
     });
-    if (!res.success) {
-      const saved = localStorage.getItem('mahir_blog_posts');
-      if (saved) {
-        const posts = JSON.parse(saved).filter(p => p.id !== postId);
-        localStorage.setItem('mahir_blog_posts', JSON.stringify(posts));
-      }
-      return { success: true };
-    }
-    return res;
   },
 
   getLikes: async () => {
-    const res = await apiFetch('/users/blog-likes');
-    if (!res.success) {
-      // Offline fallback: load likes from localStorage
-      const savedLikes = localStorage.getItem('mahir_blog_likes_count');
-      return { success: true, likes: savedLikes ? JSON.parse(savedLikes) : [] };
-    }
-    return res;
+    return apiFetch('/users/blog-likes');
   },
 
   likePost: async (postId, action) => {
-    const res = await apiFetch(`/users/blog-likes/${postId}`, {
+    return apiFetch(`/users/blog-likes/${postId}`, {
       method: 'POST',
       body: JSON.stringify({ action })
     });
-    if (!res.success) {
-      // Offline fallback: save likes count to localStorage
-      const savedLikes = localStorage.getItem('mahir_blog_likes_count');
-      let likes = savedLikes ? JSON.parse(savedLikes) : [];
-      const idx = likes.findIndex(l => l.post_id === postId);
-      let newCount = 0;
-      if (idx === -1) {
-        newCount = action === 'unlike' ? 0 : 1;
-        likes.push({ post_id: postId, likes_count: newCount });
-      } else {
-        const currentCount = likes[idx].likes_count || 0;
-        newCount = action === 'unlike' ? Math.max(0, currentCount - 1) : currentCount + 1;
-        likes[idx].likes_count = newCount;
-      }
-      localStorage.setItem('mahir_blog_likes_count', JSON.stringify(likes));
-      return { success: true, likes_count: newCount };
-    }
-    return res;
   }
 };
 
@@ -731,7 +662,6 @@ export const alumniService = {
   getStories: async () => {
     const res = await apiFetch('/users/alumni-stories');
     if (!res.success) {
-      // Offline fallback: load stories from localStorage
       const saved = localStorage.getItem('mahir_alumni_stories');
       return { success: true, stories: saved ? JSON.parse(saved) : [] };
     }
@@ -744,9 +674,8 @@ export const alumniService = {
       body: JSON.stringify(storyData)
     });
     if (!res.success) {
-      // Offline fallback: save to localStorage
       const saved = localStorage.getItem('mahir_alumni_stories');
-      let stories = saved ? JSON.parse(saved) : [];
+      const stories = saved ? JSON.parse(saved) : [];
       const newStory = {
         id: Date.now(),
         name: storyData.name,

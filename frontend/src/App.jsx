@@ -18,6 +18,7 @@ const Branding = lazy(() => import('./pages/public/Branding'));
 const AuthPage = lazy(() => import('./pages/public/AuthPage'));
 const ForgotPassword = lazy(() => import('./pages/public/ForgotPassword'));
 const BlogView = lazy(() => import('./pages/public/BlogView'));
+const ResetPassword = lazy(() => import('./pages/public/ResetPassword'));
 
 // Lazy loading halaman siswa (Student)
 const LessonView = lazy(() => import('./pages/student/LessonView'));
@@ -87,6 +88,7 @@ function MainContent() {
       case 'login': return <AuthPage />;
       case 'register': return <AuthPage />;
       case 'forgot-password': return <ForgotPassword />;
+      case 'reset-password': return <ResetPassword />;
 
       // Halaman Siswa (Student)
       case 'student-dashboard': return <LMSView />;

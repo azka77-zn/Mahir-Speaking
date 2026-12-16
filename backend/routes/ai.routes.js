@@ -1,32 +1,76 @@
 import express from 'express';
 import { query, dbType } from '../database/db.js';
 import { verifyToken } from '../middleware/auth.js';
+import { GoogleGenAI } from '@google/genai';
 
 const router = express.Router();
 
 // Helper to generate intelligent AI learning responses based on mode
-function generateAIResponse(mode, message) {
-  const clean = message.trim();
 
-  if (mode === 'grammar') {
-    return `### Grammar Analysis & Correction\n\n**Your Input:** "${clean}"\n\n**Improved Version:** "Here is how a native speaker would formulate it: '${clean.replace(/i /g, 'I ')}'."\n\n**Grammar Breakdown:**\n- **Word Choice:** Your expression is understandable!\n- **Fluency Tip:** Try using modal verbs (like *would*, *could*, *should*) for extra politeness in conversational English.\n- **XP Earned:** +10 Fluency Points for practicing grammar!`;
+async function generateAIResponse(mode, message) {
+  if (!process.env.GEMINI_API_KEY) {
+    throw new Error('GEMINI_API_KEY belum diatur di file .env');
   }
 
-  if (mode === 'vocab') {
-    return `### Vocabulary Enhancer & Synonym Booster\n\n**Target Word/Phrase:** "${clean}"\n\n**Advanced Synonyms & Idioms:**\n1. **Sophisticated:** *Elaborate / Articulate*\n2. **Idiomatic:** *On the tip of my tongue*\n3. **Collocation:** *Make a remarkable impression*\n\n**Example Sentence:**\n> *"To speak fluently, one must consistently articulate ideas with clarity."*\n\n**Practice Challenge:** Try using one of these synonyms in your next speaking audio response!`;
-  }
+  const ai = new GoogleGenAI({
+    apiKey: process.env.GEMINI_API_KEY
+  });
 
-  if (mode === 'translator') {
-    return `### Bilingual Translation & Expression Guide\n\n**Source Text:** "${clean}"\n\n**Natural English Translation:**\n> *"Learning English with Mahir Speaking opens up unlimited global career opportunities."*\n\n**Key Vocabulary Items:**\n- *Unlocks* = Membuka / memberikan akses\n- *Global Career* = Karir tingkat dunia\n- *Fluency* = Kelancaran berbicara`;
-  }
+  const modeInstructions = {
+    grammar: 'Kamu adalah tutor grammar bahasa Inggris. Periksa kalimat pengguna, berikan koreksi, jelaskan kesalahan, dan berikan contoh yang benar.',
+    vocab: 'Kamu adalah tutor vocabulary bahasa Inggris. Jelaskan arti kata, sinonim, contoh kalimat, dan cara penggunaannya.',
+    translator: 'Kamu adalah penerjemah bahasa Inggris dan Indonesia. Terjemahkan secara natural dan jelaskan kosakata penting.',
+    speaking: 'Kamu adalah pelatih speaking bahasa Inggris. Bantu pengguna berlatih percakapan, susun jawaban dengan metode PREP, dan berikan tips pengucapan.',
+    general: 'Kamu adalah Mashira, asisten belajar bahasa Inggris di Mahir Speaking. Jawab pertanyaan dengan ramah, jelas, dan bantu pengguna meningkatkan kemampuan bahasa Inggris.'
+  };
 
-  if (mode === 'speaking') {
-    return `### Speaking Practice & Pronunciation Guide\n\n**Speaking Challenge Topic:** "${clean}"\n\n**Recommended Speech Structure (PREP Method):**\n1. **Point:** State your main opinion directly.\n2. **Reason:** Explain *why* you hold this view.\n3. **Example:** Share a brief personal experience.\n4. **Point:** Restate your conclusion confidently.\n\n**Pronunciation Focus:**\n- Watch out for the **/θ/** sound in *think*, *three*, and *thorough*.\n- Click the **Audio Voice Listener** button below to listen to the native pronunciation!`;
-  }
+  const instruction =
+    modeInstructions[mode] || modeInstructions.general;
 
-  // Default General Conversation
-  return `That's a fantastic point regarding **"${clean}"**!\n\nIn natural conversation, native English speakers often connect phrases smoothly using linking sounds. For example, instead of pausing between words, blend consonant and vowel sounds together.\n\nHow would you like to continue our conversation? You can ask me to correct your grammar, practice a mock job interview, or expand your vocabulary!`;
+
+let response;
+let attempts = 0;
+const maxAttempts = 3;
+
+while (attempts < maxAttempts) {
+  try {
+    response = await ai.models.generateContent({
+      model: 'gemini-3.5-flash-lite',
+      contents: message,
+      config: {
+        systemInstruction: instruction
+      }
+    });
+
+    break;
+  } catch (error) {
+    attempts++;
+
+    if (error.status === 503 && attempts < maxAttempts) {
+      console.log(
+        `Gemini sedang sibuk. Mencoba kembali (${attempts}/${maxAttempts - 1})...`
+      );
+
+      await new Promise(resolve =>
+        setTimeout(resolve, attempts * 2000)
+      );
+    } else {
+      throw error;
+    }
+  }
 }
+
+const answer = response.text;
+
+
+
+  if (!answer || !answer.trim()) {
+    throw new Error('Gemini tidak memberikan jawaban.');
+  }
+
+  return answer.trim();
+}
+
 
 // Send Message to AI Chat
 router.post('/chat', verifyToken, async (req, res) => {
@@ -82,7 +126,7 @@ router.post('/chat', verifyToken, async (req, res) => {
     );
 
     // Generate AI response
-    const aiContent = generateAIResponse(mode || 'general', message);
+    const aiContent = await generateAIResponse(mode || 'general', message);
 
     // Save assistant message
     const botResult = await query(
