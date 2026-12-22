@@ -215,7 +215,15 @@ export const authService = {
   return res;
 },
       
-  forgotPassword: (email) => apiFetch('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
+  forgotPassword: async (email) => {
+    const res = await apiFetch('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
+    if (!res.success) {
+      const err = new Error(res.message || 'Gagal mengirim tautan reset password.');
+      err.status = res.status;
+      throw err;
+    }
+    return res;
+  },
   googleLogin: async (accessToken) => {
     return apiFetch('/auth/google', {
       method: 'POST',
