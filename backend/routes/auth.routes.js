@@ -210,6 +210,9 @@ router.post('/forgot-password', async (req, res) => {
       })
     });
 
+    console.log('RESEND STATUS:', emailResponse.status);
+    console.log('RESEND OK:', emailResponse.ok);
+
     if (!emailResponse.ok) {
       await query(
         'DELETE FROM password_reset_tokens WHERE user_id = ?',
