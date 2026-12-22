@@ -217,7 +217,9 @@ router.post('/forgot-password', async (req, res) => {
       );
 
       const emailError = await emailResponse.text();
-      console.error('Resend email error:', emailError);
+
+      console.error('RESEND STATUS:', emailResponse.status);
+      console.error('RESEND RESPONSE:', emailError);
 
       return res.status(502).json({
         success: false,
