@@ -221,7 +221,8 @@ router.post('/forgot-password', async (req, res) => {
 
       return res.status(502).json({
         success: false,
-        message: 'Email reset password gagal dikirim. Silakan coba lagi.'
+        message: 'Email reset password gagal dikirim.',
+        error: emailError
       });
     }
 

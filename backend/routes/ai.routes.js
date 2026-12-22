@@ -1,6 +1,6 @@
 import express from 'express';
 import { query, dbType } from '../database/db.js';
-import { verifyToken } from '../middleware/auth.js';
+import { verifyToken, optionalAuth } from '../middleware/auth.js';
 import { GoogleGenAI } from '@google/genai';
 
 const router = express.Router();
@@ -73,71 +73,96 @@ const answer = response.text;
 
 
 // Send Message to AI Chat
-router.post('/chat', verifyToken, async (req, res) => {
+router.post('/chat', optionalAuth, async (req, res) => {
   try {
-    const userId = req.user.id;
+    const userId = req.user?.id || null;
     const { message, mode } = req.body;
 
     if (!message) {
       return res.status(400).json({ success: false, message: 'Message cannot be empty.' });
     }
 
-    // Check user's package and usage limits
-    const userResult = await query(
-      `SELECT u.id, u.package_id, p.ai_daily_limit, p.name as package_name
-       FROM users u
-       JOIN packages p ON u.package_id = p.id
-       WHERE u.id = ?`,
-      [userId]
-    );
 
-    const userPkg = userResult[0];
-    const dailyLimit = userPkg ? userPkg.ai_daily_limit : 10;
+// Check user's package and usage limits
+let userPkg = null;
+let dailyLimit = 10;
 
-    // Check today's message count
-    if (dailyLimit !== -1) {
-      const todayCountResult = dbType === 'postgres'
-        ? await query(
-            `SELECT COUNT(*) as count FROM ai_chats 
-             WHERE user_id = ? AND role = 'user' AND created_at::date = CURRENT_DATE`,
-            [userId]
-          )
-        : await query(
-            `SELECT COUNT(*) as count FROM ai_chats 
-             WHERE user_id = ? AND role = 'user' AND DATE(created_at) = DATE('now')`,
-            [userId]
-          );
-      const todayCount = todayCountResult[0]?.count || 0;
+if (userId) {
+  const userResult = await query(
+    `SELECT u.id, u.package_id, p.ai_daily_limit, p.name as package_name
+     FROM users u
+     JOIN packages p ON u.package_id = p.id
+     WHERE u.id = ?`,
+    [userId]
+  );
 
-      if (todayCount >= dailyLimit) {
-        return res.status(429).json({
-          success: false,
-          isLimitReached: true,
-          message: `Daily AI Chat limit reached (${dailyLimit}/${dailyLimit} messages for ${userPkg.package_name} Plan). Please upgrade to Premium for UNLIMITED AI Speaking practice!`,
-          package_name: userPkg.package_name
-        });
-      }
-    }
+  userPkg = userResult[0];
+  dailyLimit = userPkg ? userPkg.ai_daily_limit : 10;
+}
 
-    // Save user message
-    await query(
-      `INSERT INTO ai_chats (user_id, role, mode, content) VALUES (?, 'user', ?, ?)`,
-      [userId, mode || 'general', message]
-    );
+
+   
+
+
+// Check today's message count for logged-in users
+if (userId && dailyLimit !== -1) {
+  const todayCountResult = dbType === 'postgres'
+    ? await query(
+        `SELECT COUNT(*) as count FROM ai_chats
+         WHERE user_id = ? AND role = 'user'
+         AND created_at::date = CURRENT_DATE`,
+        [userId]
+      )
+    : await query(
+        `SELECT COUNT(*) as count FROM ai_chats
+         WHERE user_id = ? AND role = 'user'
+         AND DATE(created_at) = DATE('now')`,
+        [userId]
+      );
+
+  const todayCount = Number(todayCountResult[0]?.count || 0);
+
+  if (todayCount >= dailyLimit) {
+    return res.status(429).json({
+      success: false,
+      isLimitReached: true,
+      message: `Daily AI Chat limit reached (${dailyLimit}/${dailyLimit} messages for ${userPkg.package_name} Plan). Please upgrade to Premium for UNLIMITED AI Speaking practice!`,
+      package_name: userPkg.package_name
+    });
+  }
+}
+
+
+ // Save user message only if logged in
+if (userId) {
+  await query(
+    `INSERT INTO ai_chats (user_id, role, mode, content) VALUES (?, 'user', ?, ?)`,
+    [userId, mode || 'general', message]
+  );
+}
 
     // Generate AI response
     const aiContent = await generateAIResponse(mode || 'general', message);
 
-    // Save assistant message
-    const botResult = await query(
-      `INSERT INTO ai_chats (user_id, role, mode, content) VALUES (?, 'assistant', ?, ?)`,
-      [userId, mode || 'general', aiContent]
-    );
+// Save assistant message only if logged in
+let botResult = null;
+
+if (userId) {
+  botResult = await query(
+    `INSERT INTO ai_chats (user_id, role, mode, content) VALUES (?, 'assistant', ?, ?)`,
+    [userId, mode || 'general', aiContent]
+  );
+}
 
     return res.json({
       success: true,
       userMessage: { role: 'user', content: message, mode },
-      aiMessage: { id: botResult.lastID, role: 'assistant', content: aiContent, mode }
+      aiMessage: {
+      id: botResult?.lastID || null,
+      role: 'assistant',
+      content: aiContent,
+      mode
+  }
     });
   } catch (err) {
     console.error('AI Chat Error:', err);
