@@ -11,8 +11,7 @@ import {
 
 export default function AuthPage() {
   const { login, register, googleLogin, setActiveTab } = useAuth();
-  const hasGoogleClientId = !!import.meta.env.VITE_GOOGLE_CLIENT_ID;
-
+ const hasGoogleClientId = !!import.meta.env.VITE_GOOGLE_AUTH_CLIENT_ID;
   // Modes: 'login', 'register'
   const [authMode, setAuthMode] = useState('login');
 
