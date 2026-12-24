@@ -22,7 +22,7 @@ export default function GoogleSignInButton({
   const [hasClientId, setHasClientId] = useState(true);
 
   useEffect(() => {
-    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+    const clientId = import.meta.env.VITE_GOOGLE_AUTH_CLIENT_ID;
 
     if (!clientId) {
       setHasClientId(false);

@@ -151,11 +151,10 @@ router.post('/forgot-password', async (req, res) => {
       [email]
     );
 
-    // Respons tetap sama agar orang lain tidak bisa mengetahui email yang terdaftar.
     if (users.length === 0) {
-      return res.json({
-        success: true,
-        message: 'Jika email terdaftar, tautan reset password akan dikirim.'
+      return res.status(404).json({
+        success: false,
+        message: 'Akun dengan email tersebut tidak ditemukan.'
       });
     }
 
