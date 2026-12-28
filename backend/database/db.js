@@ -21,10 +21,23 @@ let sqliteDb = null;
 
 // Menghubungkan aplikasi ke database. Menggunakan PostgreSQL jika terkoneksi ke cloud Supabase, atau menggunakan SQLite lokal agar lebih praktis.
 
-const connectionString =
-  process.env.SUPABASE_DATABASE_URL ||
-  process.env.DATABASE_URL ||
-  process.env.POSTGRES_URL;
+const selectedDatabaseEnv =
+  process.env.SUPABASE_DATABASE_URL
+    ? "SUPABASE_DATABASE_URL"
+    : process.env.DATABASE_URL
+    ? "DATABASE_URL"
+    : process.env.POSTGRES_URL
+    ? "POSTGRES_URL"
+    : null;
+
+const connectionString = selectedDatabaseEnv
+  ? process.env[selectedDatabaseEnv]
+  : null;
+
+console.log(
+  "🔎 [Database] Environment terpilih:",
+  selectedDatabaseEnv || "TIDAK ADA"
+);
 
 if (connectionString) {
   dbType = "postgres";
