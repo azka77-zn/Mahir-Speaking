@@ -545,7 +545,7 @@ export default function AuthPage() {
 
                   {/* INFO WARNING BOX (Full Width Below) */}
                   <div className="w-full text-center p-3.5 bg-slate-50 border border-slate-200 text-slate-500 rounded-2xl text-[10px] font-bold leading-normal">
-                    ℹ️ Login Google belum aktif di deploy Vercel ini. Harap atur variabel <code className="bg-slate-100 px-1.5 py-0.5 rounded text-red-500 font-extrabold font-mono">VITE_GOOGLE_CLIENT_ID</code> di Dashboard Vercel Anda.
+                    ℹ️ Login Google belum aktif di deploy Vercel ini. Harap atur variabel <code className="bg-slate-100 px-1.5 py-0.5 rounded text-red-500 font-extrabold font-mono">VITE_GOOGLE_AUTH_CLIENT_ID</code> di Dashboard Vercel Anda.
                   </div>
                 </div>
               )

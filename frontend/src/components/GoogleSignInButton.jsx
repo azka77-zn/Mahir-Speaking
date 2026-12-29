@@ -118,7 +118,7 @@ export default function GoogleSignInButton({
   if (!hasClientId) {
     return (
       <div className="w-full text-center p-3.5 bg-slate-50 border border-slate-200 text-slate-500 rounded-2xl text-[10px] font-bold leading-normal">
-        ℹ️ Login Google belum dikonfigurasi. Harap atur VITE_GOOGLE_CLIENT_ID di file .env untuk mengaktifkan masuk lewat Google Cloud.
+        ℹ️ Login Google belum dikonfigurasi. Harap atur VITE_GOOGLE_AUTH_CLIENT_ID di file .env untuk mengaktifkan masuk lewat Google Cloud.
       </div>
     );
   }
