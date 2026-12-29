@@ -34,6 +34,21 @@ const connectionString = selectedDatabaseEnv
   ? process.env[selectedDatabaseEnv]
   : null;
 
+if (connectionString) {
+  try {
+    const parsedUrl = new URL(connectionString);
+
+    console.log("[Database] Host:", parsedUrl.hostname);
+    console.log("[Database] Port:", parsedUrl.port || "(default)");
+    console.log(
+      "[Database] Username:",
+      decodeURIComponent(parsedUrl.username)
+    );
+  } catch (error) {
+    console.error("[Database] Gagal membaca format URL:", error.message);
+  }
+}
+
 console.log(
   "🔎 [Database] Environment terpilih:",
   selectedDatabaseEnv || "TIDAK ADA"
@@ -45,14 +60,6 @@ if (connectionString) {
   console.log(
     "🔌 [Database] DATABASE_URL ditemukan. Menggunakan PostgreSQL."
   );
-
-  // Hanya menampilkan hostname, tidak menampilkan password.
-  try {
-    const databaseHost = new URL(connectionString).hostname;
-    console.log(`🔎 [Database] Host aktif: ${databaseHost}`);
-  } catch {
-    console.error("❌ [Database] Format DATABASE_URL tidak valid.");
-  }
 
   pgPool = new Pool({
     connectionString,
